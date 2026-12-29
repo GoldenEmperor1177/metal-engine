@@ -1,0 +1,450 @@
+--- a/dxil_converter.cpp
++++ b/dxil_converter.cpp
+@@ -1351,7 +1351,7 @@
+ 		D3DBinding d3d_binding = {
+ 			get_remapping_stage(execution_model), resource_kind, index, bind_space, bind_register, range_size, alignment,
+ 		};
+-		VulkanSRVBinding vulkan_binding = { { bind_space, bind_register }, {} };
++		VulkanSRVBinding vulkan_binding = { { bind_space, bind_register, {}, {}, {}, false }, {} };
+ 		if (need_resource_remapping && resource_mapping_iface &&
+ 		    !resource_mapping_iface->remap_srv(d3d_binding, vulkan_binding))
+ 		{
+@@ -1988,7 +1988,7 @@
+ 		d3d_binding.binding = {
+ 			get_remapping_stage(execution_model), resource_kind, index, bind_space, bind_register, range_size, alignment
+ 		};
+-		VulkanUAVBinding vulkan_binding = { { bind_space, bind_register }, { bind_space + 1, bind_register }, {} };
++		VulkanUAVBinding vulkan_binding = { { bind_space, bind_register, {}, {}, {}, false }, { bind_space + 1, bind_register, {}, {}, {}, false }, {} };
+ 		if (need_resource_remapping && resource_mapping_iface &&
+ 		    !resource_mapping_iface->remap_uav(d3d_binding, vulkan_binding))
+ 		{
+@@ -2558,7 +2558,7 @@
+ 			                       bind_register,
+ 			                       range_size, 0 };
+ 		VulkanCBVBinding vulkan_binding = {};
+-		vulkan_binding.buffer = { bind_space, bind_register };
++		vulkan_binding.buffer = { bind_space, bind_register, {}, {}, {}, false };
+ 		if (need_resource_remapping && resource_mapping_iface &&
+ 		    !resource_mapping_iface->remap_cbv(d3d_binding, vulkan_binding))
+ 		{
+@@ -2833,7 +2833,7 @@
+ 			                       bind_space,
+ 			                       bind_register,
+ 			                       range_size, 0 };
+-		VulkanBinding vulkan_binding = { bind_space, bind_register };
++		VulkanBinding vulkan_binding = { bind_space, bind_register, {}, {}, {}, false };
+ 		if (need_resource_remapping && resource_mapping_iface &&
+ 		    !resource_mapping_iface->remap_sampler(d3d_binding, vulkan_binding))
+ 		{
+@@ -2953,7 +2953,7 @@
+ 		unsigned range_size = get_constant_metadata(srv, 5);
+ 		auto resource_kind = static_cast<DXIL::ResourceKind>(get_constant_metadata(srv, 6));
+ 
+-		D3DBinding d3d_binding = { stage, resource_kind, index, bind_space, bind_register, range_size };
++		D3DBinding d3d_binding = { stage, resource_kind, index, bind_space, bind_register, range_size, 0 };
+ 		VulkanSRVBinding vulkan_binding = {};
+ 		if (iface && !iface->remap_srv(d3d_binding, vulkan_binding))
+ 			return false;
+@@ -2973,7 +2973,7 @@
+ 		unsigned bind_register = get_constant_metadata(sampler, 4);
+ 		unsigned range_size = get_constant_metadata(sampler, 5);
+ 
+-		D3DBinding d3d_binding = { stage, DXIL::ResourceKind::Sampler, index, bind_space, bind_register, range_size };
++		D3DBinding d3d_binding = { stage, DXIL::ResourceKind::Sampler, index, bind_space, bind_register, range_size, 0 };
+ 		VulkanBinding vulkan_binding = {};
+ 		if (iface && !iface->remap_sampler(d3d_binding, vulkan_binding))
+ 			return false;
+@@ -2993,7 +2993,7 @@
+ 		unsigned bind_register = get_constant_metadata(cbv, 4);
+ 		unsigned range_size = get_constant_metadata(cbv, 5);
+ 
+-		D3DBinding d3d_binding = { stage, DXIL::ResourceKind::CBuffer, index, bind_space, bind_register, range_size };
++		D3DBinding d3d_binding = { stage, DXIL::ResourceKind::CBuffer, index, bind_space, bind_register, range_size, 0 };
+ 		VulkanCBVBinding vulkan_binding = {};
+ 		if (iface && !iface->remap_cbv(d3d_binding, vulkan_binding))
+ 			return false;
+@@ -3015,7 +3015,7 @@
+ 		auto resource_kind = static_cast<DXIL::ResourceKind>(get_constant_metadata(uav, 6));
+ 		bool has_counter = get_constant_metadata(uav, 8) != 0;
+ 
+-		D3DUAVBinding d3d_binding = { { stage, resource_kind, index, bind_space, bind_register, range_size },
++		D3DUAVBinding d3d_binding = { { stage, resource_kind, index, bind_space, bind_register, range_size, 0 },
+ 			                          has_counter };
+ 		VulkanUAVBinding vulkan_binding = {};
+ 		if (iface && !iface->remap_uav(d3d_binding, vulkan_binding))
+@@ -3073,7 +3073,7 @@
+ 			                       bind_register,
+ 			                       UINT32_MAX, 0 };
+ 		VulkanCBVBinding vulkan_binding = {};
+-		vulkan_binding.buffer = { bind_space, bind_register };
++		vulkan_binding.buffer = { bind_space, bind_register, {}, {}, {}, false };
+ 		if (!resource_mapping_iface->remap_cbv(d3d_binding, vulkan_binding))
+ 			continue;
+ 		if (!vulkan_binding.push_constant)
+@@ -4335,7 +4335,7 @@
+ 	return nullptr;
+ }
+ 
+-static bool get_execution_model_lib_target(const llvm::Module &module, llvm::MDNode *entry_point_meta)
++static bool get_execution_model_lib_target(const llvm::Module &module, llvm::MDNode */*entry_point_meta*/)
+ {
+ 	String model;
+ 	Converter::Impl::get_shader_model(module, &model, nullptr, nullptr);
+@@ -5181,7 +5181,7 @@
+ 				emit_interpolation_decorations(variable_id, interpolation);
+ 			}
+ 
+-			VulkanStageIO vk_output = { start_row, start_col };
++			VulkanStageIO vk_output = { start_row, start_col, {} };
+ 
+ 			if (execution_model == spv::ExecutionModelGeometry && geometry_stream < 4)
+ 				vk_output.location += start_row_for_geometry_stream[geometry_stream];
+@@ -5971,7 +5971,7 @@
+ 			if (execution_model == spv::ExecutionModelFragment)
+ 				emit_interpolation_decorations(variable_id, interpolation);
+ 
+-			VulkanStageIO vk_input = { start_row, start_col };
++			VulkanStageIO vk_input = { start_row, start_col, {} };
+ 
+ 			if (resource_mapping_iface)
+ 			{
+@@ -8076,7 +8076,7 @@
+ 	// Set build point so alloca() functions can create variables correctly.
+ 	builder().setBuildPoint(node_entry);
+ 	auto *node_main = convert_function(visit_order, true);
+-	leaves.push_back({ node_main, node_func });
++	leaves.push_back({ node_main, node_func, false, {} });
+ 
+ 	auto *entry = pool.create_node();
+ 	current_block = &entry->ir.operations;
+@@ -8617,7 +8617,7 @@
+ 		if (!entry)
+ 			return false;
+ 
+-		leaves.push_back({ entry, spv_func });
++		leaves.push_back({ entry, spv_func, false, {} });
+ 	}
+ 
+ 	builder().setBuildPoint(spirv_module.get_entry_function()->getEntryBlock());
+@@ -9228,7 +9228,7 @@
+ 	entry->ir.operations.push_back(call_op);
+ 	entry->ir.operations.push_back(allocate(spv::OpEndInvocationInterlockEXT));
+ 	entry->ir.terminator.type = Terminator::Type::Return;
+-	return { entry, code_func };
++	return { entry, code_func, false, {} };
+ }
+ 
+ ConvertedFunction Converter::Impl::convert_entry_point()
+--- a/dxil_spirv_c.cpp
++++ b/dxil_spirv_c.cpp
+@@ -275,7 +275,7 @@
+ 
+ 	bool remap_stage_input(const D3DStageIO &d3d_input, VulkanStageIO &vk_input) override
+ 	{
+-		dxil_spv_d3d_shader_stage_io c_input = { d3d_input.semantic, d3d_input.semantic_index };
++		dxil_spv_d3d_shader_stage_io c_input = { d3d_input.semantic, d3d_input.semantic_index, 0, 0 };
+ 		dxil_spv_vulkan_shader_stage_io c_vk_input = { vk_input.location, vk_input.component, vk_input.flags };
+ 
+ 		if (stage_input_remapper)
+@@ -303,7 +303,7 @@
+ 
+ 	bool remap_stage_output(const D3DStageIO &d3d_output, VulkanStageIO &vk_output) override
+ 	{
+-		dxil_spv_d3d_shader_stage_io c_output = { d3d_output.semantic, d3d_output.semantic_index };
++		dxil_spv_d3d_shader_stage_io c_output = { d3d_output.semantic, d3d_output.semantic_index, 0, 0 };
+ 		dxil_spv_vulkan_shader_stage_io c_vk_output = { vk_output.location, vk_output.component, vk_output.flags };
+ 
+ 		if (stage_output_remapper)
+--- a/spirv_module.cpp
++++ b/spirv_module.cpp
+@@ -509,7 +509,7 @@
+ 	}
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_wave_multi_prefix_op(SPIRVModule &module, spv::Op opcode, spv::Id type_id)
++spv::Id SPIRVModule::Impl::build_wave_multi_prefix_op(SPIRVModule &/*module*/, spv::Op opcode, spv::Id type_id)
+ {
+ 	for (auto &call : wave_multi_prefix_call_ids)
+ 		if (call.opcode == opcode && call.type_id == type_id)
+@@ -644,7 +644,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_wave_multi_prefix_count_bits(SPIRVModule &module)
++spv::Id SPIRVModule::Impl::build_wave_multi_prefix_count_bits(SPIRVModule &/*module*/)
+ {
+ 	if (wave_multi_prefix_count_bits_id)
+ 		return wave_multi_prefix_count_bits_id;
+@@ -769,7 +769,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_wave_active_all_equal_masked(SPIRVModule &module, spv::Id type_id)
++spv::Id SPIRVModule::Impl::build_wave_active_all_equal_masked(SPIRVModule &/*module*/, spv::Id type_id)
+ {
+ 	// TODO: Add support of vectorized all equal
+ 	// FIXME: This function likely needs to be rewritten.
+@@ -829,7 +829,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_wave_read_first_lane_masked(SPIRVModule &module, spv::Id type_id)
++spv::Id SPIRVModule::Impl::build_wave_read_first_lane_masked(SPIRVModule &/*module*/, spv::Id type_id)
+ {
+ 	for (auto &calls : wave_read_first_lane_masked_ids)
+ 		if (calls.first == type_id)
+@@ -904,7 +904,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_wave_is_first_lane_masked(SPIRVModule &module)
++spv::Id SPIRVModule::Impl::build_wave_is_first_lane_masked(SPIRVModule &/*module*/)
+ {
+ 	if (wave_is_first_lane_masked_id)
+ 		return wave_is_first_lane_masked_id;
+@@ -958,7 +958,7 @@
+ 	return wave_is_first_lane_masked_id;
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_wave_match(SPIRVModule &module, spv::Id type_id)
++spv::Id SPIRVModule::Impl::build_wave_match(SPIRVModule &/*module*/, spv::Id type_id)
+ {
+ 	for (auto &type : wave_match_call_ids)
+ 		if (type.first == type_id)
+@@ -1073,7 +1073,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_quad_vote(SPIRVModule &module, HelperCall call)
++spv::Id SPIRVModule::Impl::build_quad_vote(SPIRVModule &/*module*/, HelperCall call)
+ {
+ 	auto *current_build_point = builder.getBuildPoint();
+ 	spv::Block *entry = nullptr;
+@@ -1130,7 +1130,7 @@
+ }
+ 
+ spv::Id SPIRVModule::Impl::build_image_atomic_r64_compact(
+-	SPIRVModule &module, bool array, bool non_uniform)
++	SPIRVModule &/*module*/, bool array, bool non_uniform)
+ {
+ 	spv::Id *call_id;
+ 	const char *name;
+@@ -1304,7 +1304,7 @@
+ }
+ 
+ spv::Id SPIRVModule::Impl::build_node_coalesce_payload_offset(
+-    SPIRVModule &module, const spv::Id *ids, uint32_t id_count)
++    SPIRVModule &/*module*/, const spv::Id *ids, uint32_t id_count)
+ {
+ 	if (id_count != 3)
+ 		return 0;
+@@ -1905,7 +1905,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_finish_cross_group_sharing(SPIRVModule &module)
++spv::Id SPIRVModule::Impl::build_finish_cross_group_sharing(SPIRVModule &/*module*/)
+ {
+ 	if (finish_cross_group_sharing_call_id)
+ 		return finish_cross_group_sharing_call_id;
+@@ -1994,7 +1994,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_robust_atomic_counter_op(SPIRVModule &module)
++spv::Id SPIRVModule::Impl::build_robust_atomic_counter_op(SPIRVModule &/*module*/)
+ {
+ 	if (robust_atomic_counter_call_id)
+ 		return robust_atomic_counter_call_id;
+@@ -2064,7 +2064,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_robust_physical_cbv_load(SPIRVModule &module, spv::Id type_id, spv::Id ptr_type_id,
++spv::Id SPIRVModule::Impl::build_robust_physical_cbv_load(SPIRVModule &/*module*/, spv::Id type_id, spv::Id ptr_type_id,
+                                                           unsigned alignment)
+ {
+ 	for (auto &func : physical_cbv_call_ids)
+@@ -2136,7 +2136,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_byte_address_mask_id(SPIRVModule &module)
++spv::Id SPIRVModule::Impl::build_byte_address_mask_id(SPIRVModule &/*module*/)
+ {
+ 	if (byte_address_mask_call_id)
+ 		return byte_address_mask_call_id;
+@@ -2167,7 +2167,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_unpack_half_precise(SPIRVModule &module, bool native_fp16)
++spv::Id SPIRVModule::Impl::build_unpack_half_precise(SPIRVModule &/*module*/, bool native_fp16)
+ {
+ 	auto &call_id = native_fp16 ? fpext_half_precise_call_id : unpack_half_precise_call_id;
+ 	if (call_id)
+@@ -2244,7 +2244,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_pack_half_precise(SPIRVModule &module)
++spv::Id SPIRVModule::Impl::build_pack_half_precise(SPIRVModule &/*module*/)
+ {
+ 	auto &call_id = pack_half_precise_call_id;
+ 	if (call_id)
+@@ -2346,7 +2346,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_legacy_denorm_f16_conv(SPIRVModule &module, spv::Id type_id, GLSLstd450 op)
++spv::Id SPIRVModule::Impl::build_legacy_denorm_f16_conv(SPIRVModule &/*module*/, spv::Id type_id, GLSLstd450 op)
+ {
+ 	for (auto &call : denorm_conv_calls)
+ 		if (call.type_id == type_id && call.op == op)
+@@ -2502,7 +2502,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_udiv_umod(SPIRVModule &module, spv::Id type_id, spv::Op op)
++spv::Id SPIRVModule::Impl::build_udiv_umod(SPIRVModule &/*module*/, spv::Id type_id, spv::Op op)
+ {
+ 	for (auto &udiv_umod_call : udiv_umod_calls)
+ 		if (udiv_umod_call.type_id == type_id && udiv_umod_call.op == op)
+@@ -2635,7 +2635,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_is_quad_uniform_control_flow(SPIRVModule &module)
++spv::Id SPIRVModule::Impl::build_is_quad_uniform_control_flow(SPIRVModule &/*module*/)
+ {
+ 	if (is_quad_uniform_call_id)
+ 		return is_quad_uniform_call_id;
+@@ -2703,7 +2703,7 @@
+ 	return is_quad_uniform_call_id;
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_coop_mat_saturation_fixup(SPIRVModule &module, spv::Id type_id)
++spv::Id SPIRVModule::Impl::build_coop_mat_saturation_fixup(SPIRVModule &/*module*/, spv::Id type_id)
+ {
+ 	for (auto &ops : coop_mat_conv_ids)
+ 		if (ops.output_type == type_id && ops.input_type == type_id && ops.call == HelperCall::CoopMatSaturationFixup)
+@@ -2787,7 +2787,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_coop_mat_transfer(SPIRVModule &module, const spv::Id *ids, uint32_t id_count)
++spv::Id SPIRVModule::Impl::build_coop_mat_transfer(SPIRVModule &/*module*/, const spv::Id *ids, uint32_t id_count)
+ {
+ 	if (id_count != 2)
+ 		return 0;
+@@ -2862,7 +2862,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_coop_mat_saturate_fp8(SPIRVModule &module, spv::Id type_id)
++spv::Id SPIRVModule::Impl::build_coop_mat_saturate_fp8(SPIRVModule &/*module*/, spv::Id type_id)
+ {
+ 	for (auto &ops : coop_mat_conv_ids)
+ 		if (ops.output_type == type_id && ops.input_type == type_id && ops.call == HelperCall::CoopMatSaturateFP8)
+@@ -2970,7 +2970,7 @@
+ 	}
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_fp16_to_fp8(SPIRVModule &module, const spv::Id *ids, uint32_t id_count, bool coopmat)
++spv::Id SPIRVModule::Impl::build_fp16_to_fp8(SPIRVModule &/*module*/, const spv::Id *ids, uint32_t id_count, bool coopmat)
+ {
+ 	if (id_count != 2)
+ 		return 0;
+@@ -3155,7 +3155,7 @@
+ 	return func->getId();
+ }
+ 
+-spv::Id SPIRVModule::Impl::build_fp8_to_fp16(SPIRVModule &module, const spv::Id *ids, uint32_t id_count, bool coopmat)
++spv::Id SPIRVModule::Impl::build_fp8_to_fp16(SPIRVModule &/*module*/, const spv::Id *ids, uint32_t id_count, bool coopmat)
+ {
+ 	if (id_count != 2)
+ 		return 0;
+--- a/opcodes/opcodes_llvm_builtins.cpp
++++ b/opcodes/opcodes_llvm_builtins.cpp
+@@ -2707,7 +2707,7 @@
+ 	return true;
+ }
+ 
+-static bool analyze_alloca_store(Converter::Impl &impl,
++static bool analyze_alloca_store(Converter::Impl &/*impl*/,
+                                  const llvm::AllocaInst *alloca_inst,
+                                  AllocaCBVForwardingTracking &tracking,
+                                  const llvm::Value *index,
+--- a/opcodes/dxil/dxil_common.cpp
++++ b/opcodes/dxil/dxil_common.cpp
+@@ -119,7 +119,7 @@
+ 	return scalar_alignment;
+ }
+ 
+-spv::Id get_buffer_alias_handle(Converter::Impl &impl, const Converter::Impl::ResourceMeta &meta,
++spv::Id get_buffer_alias_handle(Converter::Impl &/*impl*/, const Converter::Impl::ResourceMeta &meta,
+                                 spv::Id default_id, RawType type, RawWidth width, unsigned vecsize)
+ {
+ 	for (auto &alias : meta.var_alias_group)
+--- a/opcodes/dxil/dxil_resources.cpp
++++ b/opcodes/dxil/dxil_resources.cpp
+@@ -903,7 +903,7 @@
+ }
+ 
+ static spv::Id build_load_physical_uav_counter(Converter::Impl &impl, const Converter::Impl::ResourceReference &counter,
+-                                               const llvm::Value *offset, const llvm::CallInst *instruction)
++                                               const llvm::Value *offset, const llvm::CallInst */*instruction*/)
+ {
+ 	auto &builder = impl.builder();
+ 
+--- a/opcodes/dxil/dxil_sampling.cpp
++++ b/opcodes/dxil/dxil_sampling.cpp
+@@ -139,7 +139,7 @@
+ 
+ static bool get_texel_offsets(Converter::Impl &impl, const llvm::CallInst *instruction, uint32_t &image_flags,
+                               unsigned base_operand, unsigned num_coords, spv::Id *offsets,
+-                              bool instruction_is_gather)
++                              bool /*instruction_is_gather*/)
+ {
+ 	auto &builder = impl.builder();
+ 
+@@ -2234,7 +2234,7 @@
+ 	return access_lod_id;
+ }
+ 
+-static spv::Id emit_mip_region_size_log2(Converter::Impl &impl, const llvm::CallInst *instruction,
++static spv::Id emit_mip_region_size_log2(Converter::Impl &impl, const llvm::CallInst */*instruction*/,
+                                          spv::Id feedback_image_id, bool arrayed)
+ {
+ 	auto &builder = impl.builder();
+@@ -2283,7 +2283,7 @@
+ };
+ 
+ static ScalingFactors emit_scaling_factor_to_mip_region_space(
+-	Converter::Impl &impl, const llvm::CallInst *instruction,
++	Converter::Impl &impl, const llvm::CallInst */*instruction*/,
+ 	spv::Id image_id, spv::Id lod_id, spv::Id mip_region_size_log2, bool arrayed)
+ {
+ 	auto &builder = impl.builder();
+--- a/opcodes/dxil/dxil_workgraph.cpp
++++ b/opcodes/dxil/dxil_workgraph.cpp
+@@ -340,7 +340,7 @@
+ 	return true;
+ }
+ 
+-bool emit_output_complete(Converter::Impl &impl, const llvm::CallInst *inst)
++bool emit_output_complete(Converter::Impl &/*impl*/, const llvm::CallInst */*inst*/)
+ {
+ 	return true;
+ }
+--- a/bc/instruction.cpp
++++ b/bc/instruction.cpp
+@@ -412,7 +412,7 @@
+ 	return unsigned(incoming.size());
+ }
+ 
+-AllocaInst::AllocaInst(Type *pointer_type, Type *element_type_, Value *size)
++AllocaInst::AllocaInst(Type *pointer_type, Type */*element_type_*/, Value *size)
+     : Instruction(pointer_type, ValueKind::Alloca)
+     , array_size(size)
+ {

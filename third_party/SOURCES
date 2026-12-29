@@ -1,0 +1,6 @@
+# module        upstream repository                                          commit
+dxil-spirv      https://github.com/HansKristian-Work/dxil-spirv.git          993e868a4613967770ce749180fe8f5472c134a4
+spirv-cross     https://github.com/KhronosGroup/SPIRV-Cross.git              be71ee8c12cd7dc5ca8fa9581f708c2e8561fe2a
+spirv-headers   https://github.com/KhronosGroup/SPIRV-Headers.git            c63848ecf2200425511319fd8bf2c17b751e501e
+directx-headers https://github.com/microsoft/DirectX-Headers.git             61c7718954ec73dbdd43c723240fe1a0452a3724
+dxbc-spirv      https://github.com/doitsujin/dxbc-spirv.git                  2ecf5bc90a18faf8ed54d2e54f5bb973fdfc445f

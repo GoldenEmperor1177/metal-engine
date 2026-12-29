@@ -1,0 +1,12 @@
+--- a/bc/module.cpp
++++ b/bc/module.cpp
+@@ -628,6 +628,9 @@
+ {
+ 	for (unsigned i = 2; i < args.size(); i++)
+ 	{
++		// A damaged shader can name a type that does not exist, or an element that has none.
++		if (!type)
++			return nullptr;
+ 		auto *arg = args[i];
+ 		if (type->getTypeID() == Type::TypeID::StructTyID)
+ 		{

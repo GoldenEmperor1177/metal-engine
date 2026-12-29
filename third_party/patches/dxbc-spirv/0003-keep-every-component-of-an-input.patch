@@ -1,0 +1,17 @@
+--- a/dxbc/dxbc_io_map.cpp
++++ b/dxbc/dxbc_io_map.cpp
+@@ -653,11 +653,9 @@
+     if (sv == Sysval::eNone || sysvalNeedsMirror(regType, sv)) {
+       auto usedMask = uint8_t(e->getComponentMask());
+ 
+-      /* For inputs, mask out unused component at the end. It is not uncommon
+-       * for shaders to export vec3, consume vec4, but only actually use the
+-       * input as vec3 again. */
+-      if (isInput)
+-        usedMask &= 0xffu >> util::lzcnt8(uint8_t(e->getUsedComponentMask()));
++      /* An input keeps every component of its signature entry, used or not. Metal wants the types
++       * on both sides of a stage boundary to be the same, and the previous stage cannot be known
++       * here: each shader is converted on its own. */
+ 
+       if (usedMask) {
+         /* Create declaration instructio */

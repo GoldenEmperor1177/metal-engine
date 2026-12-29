@@ -1,0 +1,21 @@
+--- a/opcodes/dxil/dxil_sampling.cpp
++++ b/opcodes/dxil/dxil_sampling.cpp
+@@ -36,6 +36,8 @@
+                                      uint32_t *num_coords)
+ {
+ 	spv::Id image_type_id = impl.get_type_id(image_id);
++	if (!image_type_id || !builder.getInstruction(image_type_id) || !builder.isImageType(image_type_id))
++		return false;
+ 	spv::Dim dim = builder.getTypeDimensionality(image_type_id);
+ 	bool is_array = builder.isArrayedImageType(image_type_id);
+ 
+@@ -74,6 +76,9 @@
+ {
+ 	auto &builder = impl.builder();
+ 	spv::Id image_type_id = impl.get_type_id(image_id);
++	// A damaged shader can name a resource that is not an image here, such as a raw buffer.
++	if (!image_type_id || !builder.getInstruction(image_type_id) || !builder.isImageType(image_type_id))
++		return false;
+ 	spv::Dim dim = builder.getTypeDimensionality(image_type_id);
+ 	bool arrayed = builder.isArrayedImageType(image_type_id);
+ 

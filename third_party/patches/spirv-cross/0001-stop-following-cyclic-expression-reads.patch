@@ -1,0 +1,19 @@
+--- a/spirv_glsl.cpp
++++ b/spirv_glsl.cpp
+@@ -12159,6 +12159,16 @@
+ 
+ void CompilerGLSL::track_expression_read(uint32_t id)
+ {
++	// Implied reads form a chain. Invalid input can make it a cycle, so refuse to follow one for ever.
++	static thread_local uint32_t depth = 0;
++	if (depth > 100000)
++		SPIRV_CROSS_THROW("Expression read tracking is nested too deeply.");
++	struct DepthGuard
++	{
++		DepthGuard() { depth++; }
++		~DepthGuard() { depth--; }
++	} depth_guard;
++
+ 	switch (ir.ids[id].get_type())
+ 	{
+ 	case TypeExpression:

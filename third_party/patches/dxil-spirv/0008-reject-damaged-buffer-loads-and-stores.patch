@@ -1,0 +1,41 @@
+--- a/opcodes/dxil/dxil_buffer.cpp
++++ b/opcodes/dxil/dxil_buffer.cpp
+@@ -1143,6 +1143,9 @@
+ 		}
+ 		else
+ 		{
++			// A damaged shader can use a value that is not a resource, which has no type to look at.
++			if (!builder.getInstruction(image_type_id))
++				return false;
+ 			bool is_uav = builder.isStorageImageType(image_type_id);
+ 
+ 			spv::Id loaded_id_type = builder.makeVectorType(extracted_id_type, 4);
+@@ -1291,6 +1294,8 @@
+ 	}
+ 	else
+ 	{
++		if (!builder.getInstruction(image_type_id))
++			return false;
+ 		bool is_uav = builder.isStorageImageType(image_type_id);
+ 
+ 		auto effective_component_type = Converter::Impl::get_effective_typed_resource_type(meta.component_type);
+@@ -1640,6 +1645,9 @@
+ 
+ bool emit_buffer_store_instruction(Converter::Impl &impl, const llvm::CallInst *instruction, bool is_vector)
+ {
++	// A damaged shader can leave out the value to store.
++	if (!instruction->getOperand(4))
++		return false;
+ 	auto &builder = impl.builder();
+ 	spv::Id image_id = impl.get_id_for_value(instruction->getOperand(1));
+ 
+@@ -1830,6 +1838,9 @@
+ 
+ bool emit_raw_buffer_store_instruction(Converter::Impl &impl, const llvm::CallInst *instruction, bool is_vector)
+ {
++	// A damaged shader can leave out the value to store.
++	if (!instruction->getOperand(4))
++		return false;
+ 	spv::Id ptr_id = impl.get_id_for_value(instruction->getOperand(1));
+ 
+ 	if (emit_ags_buffer_store(impl, instruction, ptr_id))

@@ -1,0 +1,31 @@
+--- a/spirv_msl.cpp
++++ b/spirv_msl.cpp
+@@ -20987,7 +20987,27 @@
+ 		statement("threadgroup uint *", var_ptr_name, " = (threadgroup uint *)&", var_name, ";");
+ 		statement("uint ", var_size_name, " = ", "sizeof(", var_name, ");");
+ 		statement("uint ", var_pos_name, " = gl_LocalInvocationIndex;");
+-		statement("uint ", var_stride_name, " = gl_WorkGroupSize.x * gl_WorkGroupSize.y * gl_WorkGroupSize.z;");
++		// The size is a literal when it is fixed: gl_WorkGroupSize exists only when the shader uses the built-in.
++		auto &group_size = get_entry_point();
++		uint32_t group_sizes[3] = { group_size.workgroup_size.x, group_size.workgroup_size.y, group_size.workgroup_size.z };
++		bool group_size_fixed = true;
++		if (group_size.flags.get(ExecutionModeLocalSizeId))
++		{
++			const ID group_ids[3] = { group_size.workgroup_size.id_x, group_size.workgroup_size.id_y,
++				                      group_size.workgroup_size.id_z };
++			for (uint32_t i = 0; i < 3; i++)
++			{
++				auto &c = get<SPIRConstant>(group_ids[i]);
++				group_size_fixed = group_size_fixed && !c.specialization;
++				group_sizes[i] = c.scalar();
++			}
++		}
++		else if (group_size.workgroup_size.constant != 0 && get<SPIRConstant>(group_size.workgroup_size.constant).specialization)
++			group_size_fixed = false;
++		if (group_size_fixed)
++			statement("uint ", var_stride_name, " = ", group_sizes[0] * group_sizes[1] * group_sizes[2], "u;");
++		else
++			statement("uint ", var_stride_name, " = gl_WorkGroupSize.x * gl_WorkGroupSize.y * gl_WorkGroupSize.z;");
+ 
+ 		statement("while (sizeof(uint) * ", var_pos_name, " < ", var_size_name, ")");
+ 		begin_scope();

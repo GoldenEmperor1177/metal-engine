@@ -1,0 +1,11 @@
+--- a/spirv_glsl.cpp
++++ b/spirv_glsl.cpp
+@@ -13937,6 +13937,8 @@ void CompilerGLSL::emit_instruction(const Instruction &instruction)
+ 			{
+ 				e.implied_read_expressions = rhs_expr->implied_read_expressions;
+ 				e.expression_dependencies = rhs_expr->expression_dependencies;
++				// A copy of an access chain is one too, and must not be dereferenced again.
++				e.access_chain = rhs_expr->access_chain;
+ 			}
+ 		}
+ 		break;

@@ -1,0 +1,52 @@
+--- a/opcodes/dxil/dxil_mesh.cpp
++++ b/opcodes/dxil/dxil_mesh.cpp
+@@ -266,9 +266,15 @@ bool emit_store_primitive_output_instruction(Converter::Impl &impl, const llvm::
+ 
+ 	const auto &meta = impl.patch_elements_meta[output_element_index];
+ 	uint32_t var_id = meta.id;
++	// A damaged shader can name an element that was never declared.
++	if (var_id == 0 || !builder.getInstruction(var_id))
++		return false;
+ 	spv::Id ptr_id;
+ 
+-	spv::Id output_type_id = builder.getContainedTypeId(builder.getDerefTypeId(var_id));
++	spv::Id deref_type_id = builder.getDerefTypeId(var_id);
++	if (!deref_type_id || !builder.getInstruction(deref_type_id))
++		return false;
++	spv::Id output_type_id = builder.getContainedTypeId(deref_type_id);
+ 
+ 	bool row_index = false;
+ 	if (builder.isArrayType(output_type_id))
+--- a/opcodes/dxil/dxil_tessellation.cpp
++++ b/opcodes/dxil/dxil_tessellation.cpp
+@@ -43,9 +43,15 @@ bool emit_store_patch_constant_instruction(Converter::Impl &impl, const llvm::Ca
+ 	if (meta.lowering)
+ 		var_id = impl.execution_mode_meta.patch_lowering_array_var_id;
+ 
++	// A damaged shader can name an element that was never declared.
++	if (var_id == 0 || !builder.getInstruction(var_id))
++		return false;
++
+ 	spv::Id ptr_id;
+ 
+ 	spv::Id output_type_id = builder.getDerefTypeId(var_id);
++	if (!output_type_id || !builder.getInstruction(output_type_id))
++		return false;
+ 
+ 	bool row_index = false;
+ 	if (builder.isArrayType(output_type_id))
+@@ -274,9 +280,14 @@ bool emit_load_patch_constant_instruction(Converter::Impl &impl, const llvm::Cal
+ 
+ 	const auto &meta = impl.patch_elements_meta[output_element_index];
+ 	uint32_t var_id = meta.id;
++	// A damaged shader can name an element that was never declared.
++	if (var_id == 0 || !builder.getInstruction(var_id))
++		return false;
+ 	spv::Id ptr_id;
+ 
+ 	spv::Id output_type_id = builder.getDerefTypeId(var_id);
++	if (!output_type_id || !builder.getInstruction(output_type_id))
++		return false;
+ 
+ 	bool row_index = false;
+ 	if (builder.isArrayType(output_type_id))

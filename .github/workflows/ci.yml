@@ -1,0 +1,54 @@
+name: ci
+
+# Not on every push: Mac minutes cost about ten times Linux ones.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux, portable parts under the sanitizers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the transplanted code
+        run: tools/verify-vendor.sh
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+
+  mac:
+    name: macOS, build, tests and samples
+    runs-on: macos-26
+    timeout-minutes: 30
+    needs: linux # no Mac minutes on something that already fails
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get Ninja
+        run: command -v ninja || brew install ninja
+      - name: Configure
+        run: cmake -S . -B build -G Ninja
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Run the samples on the GPU
+        run: tools/run-samples.sh build

@@ -1,0 +1,12 @@
+--- a/dxbc/dxbc_parser.h
++++ b/dxbc/dxbc_parser.h
+@@ -33,7 +33,8 @@ enum class ShaderType : uint32_t {
+ /** Translate DXBC program type to internal IR shader stage.
+  *  Our IR uses the same enum order, but as a bit mask. */
+ inline ir::ShaderStage resolveShaderStage(ShaderType type) {
+-  return ir::ShaderStage(1u << uint32_t(type));
++  /* A damaged shader can name a type that is no stage, and a shift that far is undefined. */
++  return ir::ShaderStage(uint32_t(type) < 32u ? 1u << uint32_t(type) : 0u);
+ }
+ 
+ 

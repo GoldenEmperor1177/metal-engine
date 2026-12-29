@@ -1,0 +1,11 @@
+--- a/spirv/spirv_mapping.h
++++ b/spirv/spirv_mapping.h
+@@ -6,7 +6,7 @@
+ 
+ /** Descriptor set and binding */
+ struct DescriptorBinding {
+-  uint32_t set = 0u;;
++  uint32_t set = 0u;
+   uint32_t binding = 0u;
+ };
+ 

@@ -1,0 +1,13 @@
+--- a/dxbc/dxbc_signature.cpp
++++ b/dxbc/dxbc_signature.cpp
+@@ -251,7 +251,9 @@ Signature::Signature(util::ByteReader reader) {
+     return;
+   }
+ 
+-  m_entries.reserve(entryCount);
++  /* The count comes from the file; a damaged one can ask for any amount of memory. The entries that
++   * the data really holds are added one by one below. */
++  m_entries.reserve(entryCount < 1024u ? entryCount : 1024u);
+ 
+   for (uint32_t i = 0u; i < entryCount; i++) {
+     SignatureEntry e(header.tag, reader);

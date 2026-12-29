@@ -1,0 +1,65 @@
+--- a/dxil_converter.cpp
++++ b/dxil_converter.cpp
+@@ -953,6 +953,10 @@
+ 
+ bool Converter::Impl::emit_resources_global_mapping(DXIL::ResourceType type, const llvm::MDNode *node)
+ {
++	// A damaged shader may hold something else where a list of resources belongs.
++	if (!node)
++		return false;
++
+ 	unsigned num_resources = node->getNumOperands();
+ 	for (unsigned i = 0; i < num_resources; i++)
+ 	{
+@@ -3308,7 +3312,10 @@
+ 	if (!resource_meta)
+ 		return true;
+ 
+-	auto *metas = resource_meta->getOperand(0);
++	// One list each of SRVs, UAVs, CBVs and samplers. A damaged shader may lack the node or some.
++	auto *metas = resource_meta->getNumOperands() ? resource_meta->getOperand(0) : nullptr;
++	if (!metas || metas->getNumOperands() < 4)
++		return false;
+ 
+ 	if (metas->getOperand(0))
+ 		if (!emit_resources_global_mapping(DXIL::ResourceType::SRV, llvm::dyn_cast<llvm::MDNode>(metas->getOperand(0))))
+--- a/opcodes/dxil/dxil_resources.cpp
++++ b/opcodes/dxil/dxil_resources.cpp
+@@ -1516,6 +1516,27 @@
+ 		return impl.uav_index_to_counter[resource_range];
+ }
+ 
++// A damaged shader can name a resource range that it never declared.
++static bool resource_range_exists(const Converter::Impl &impl, DXIL::ResourceType resource_type,
++                                  unsigned resource_range)
++{
++	if (resource_range == UINT32_MAX)
++		return true;
++
++	switch (resource_type)
++	{
++	default:
++	case DXIL::ResourceType::SRV:
++		return resource_range < impl.srv_index_to_reference.size();
++	case DXIL::ResourceType::UAV:
++		return resource_range < impl.uav_index_to_reference.size();
++	case DXIL::ResourceType::CBV:
++		return resource_range < impl.cbv_index_to_reference.size();
++	case DXIL::ResourceType::Sampler:
++		return resource_range < impl.sampler_index_to_reference.size();
++	}
++}
++
+ static Converter::Impl::ResourceReference &get_resource_reference(
+ 		Converter::Impl &impl, DXIL::ResourceType resource_type,
+ 		const llvm::CallInst *instruction, unsigned resource_range)
+@@ -1557,6 +1578,9 @@
+                                DXIL::ResourceType resource_type, unsigned resource_range,
+                                llvm::Value *instruction_offset, bool non_uniform)
+ {
++	if (!resource_range_exists(impl, resource_type, resource_range))
++		return false;
++
+ 	auto &builder = impl.builder();
+ 	switch (resource_type)
+ 	{

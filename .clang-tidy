@@ -1,0 +1,23 @@
+# Disabled on purpose:
+#   performance-enum-size: the DXGI and D3D12 enums mirror Microsoft's definitions, so their size is fixed.
+#   performance-no-int-to-ptr: a CPU descriptor handle is the address of a descriptor slot by contract.
+#   bugprone-invalid-enum-default-initialization: zero-initializing D3D12 structures is the standard
+#   idiom, and several of their enums have no zero value.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-reserved-identifier,
+  -bugprone-narrowing-conversions,
+  -bugprone-invalid-enum-default-initialization,
+  clang-analyzer-*,
+  performance-*,
+  -performance-enum-size,
+  -performance-no-int-to-ptr,
+  misc-unused-using-decls,
+  misc-redundant-expression,
+  readability-misleading-indentation,
+  readability-redundant-control-flow,
+  readability-container-size-empty
+HeaderFilterRegex: '(src|include|tests|samples)/'
+WarningsAsErrors: ''

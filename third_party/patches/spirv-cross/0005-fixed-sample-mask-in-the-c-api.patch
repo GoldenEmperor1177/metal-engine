@@ -1,0 +1,24 @@
+--- a/spirv_cross_c.h
++++ b/spirv_cross_c.h
+@@ -755,6 +755,8 @@
+ 
+ 	SPVC_COMPILER_OPTION_HLSL_USER_SEMANTIC = 94 | SPVC_COMPILER_OPTION_HLSL_BIT,
+ 
++	SPVC_COMPILER_OPTION_MSL_ADDITIONAL_FIXED_SAMPLE_MASK = 95 | SPVC_COMPILER_OPTION_MSL_BIT,
++
+ 	SPVC_COMPILER_OPTION_INT_MAX = 0x7fffffff
+ } spvc_compiler_option;
+ 
+--- a/spirv_cross_c.cpp
++++ b/spirv_cross_c.cpp
+@@ -772,6 +772,10 @@
+ 		options->msl.readwrite_texture_fences = value != 0;
+ 		break;
+ 
++	case SPVC_COMPILER_OPTION_MSL_ADDITIONAL_FIXED_SAMPLE_MASK:
++		options->msl.additional_fixed_sample_mask = value;
++		break;
++
+ 	case SPVC_COMPILER_OPTION_MSL_REPLACE_RECURSIVE_INPUTS:
+ 		options->msl.replace_recursive_inputs = value != 0;
+ 		break;

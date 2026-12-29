@@ -1,0 +1,22 @@
+--- a/opcodes/dxil/dxil_resources.cpp
++++ b/opcodes/dxil/dxil_resources.cpp
+@@ -195,7 +195,8 @@ bool emit_load_input_instruction(Converter::Impl &impl, const llvm::CallInst *in
+ 	}
+ 
+ 	spv::Id input_type_id = builder.getDerefTypeId(var_id);
+-	if (!input_type_id)
++	// A damaged shader can give an input a type that is not a pointer, so that the type read from it is no id at all.
++	if (!input_type_id || !builder.getInstruction(input_type_id))
+ 		return false;
+ 
+ 	bool array_index = false;
+@@ -215,6 +216,9 @@ bool emit_load_input_instruction(Converter::Impl &impl, const llvm::CallInst *in
+ 		}
+ 	}
+ 
++	if (!builder.getInstruction(input_type_id))
++		return false;
++
+ 	bool row_index = false;
+ 	if (builder.isArrayType(input_type_id))
+ 	{

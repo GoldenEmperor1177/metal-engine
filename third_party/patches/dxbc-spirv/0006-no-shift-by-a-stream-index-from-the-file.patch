@@ -1,0 +1,16 @@
+--- a/dxbc/dxbc_converter.cpp
++++ b/dxbc/dxbc_converter.cpp
+@@ -857,6 +857,13 @@ bool Converter::handleStream(const Instruction& op) {
+   }
+ 
+   m_gs.streamIndex = mreg.getIndex(0u);
++
++  /* There are four streams; a damaged shader can name any index, and a shift that far is undefined. */
++  if (m_gs.streamIndex >= 4u) {
++    logOpError(op, "Invalid stream index.");
++    return false;
++  }
++
+   m_gs.streamMask |= 1u << m_gs.streamIndex;
+   return true;
+ }

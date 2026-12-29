@@ -1,0 +1,21 @@
+--- a/spirv_msl.cpp
++++ b/spirv_msl.cpp
+@@ -4282,7 +4282,7 @@
+ 		if (get_execution_model() == ExecutionModelFragment && storage == StorageClassOutput && !patch &&
+ 		    ((is_builtin && ((bi_type == BuiltInFragDepth && (!msl_options.enable_frag_depth_builtin || uses_explicit_early_fragment_test())) ||
+ 		                     (bi_type == BuiltInFragStencilRefEXT && (!msl_options.enable_frag_stencil_ref_builtin || uses_explicit_early_fragment_test())))) ||
+-		     (!is_builtin && !(msl_options.enable_frag_output_mask & (1 << location)))))
++		     (!is_builtin && (location >= 32 || !(msl_options.enable_frag_output_mask & (1u << location))))))
+ 		{
+ 			hidden = true;
+ 			disabled_frag_outputs.push_back(var_id);
+@@ -14228,7 +14228,8 @@
+ 		}
+ 		uint32_t locn = get_member_location(type.self, index);
+ 		// Metal will likely complain about missing color attachments, too.
+-		if (locn != k_unknown_location && !(msl_options.enable_frag_output_mask & (1 << locn)))
++		// A damaged shader can name a location the mask has no bit for; that output is left out.
++		if (locn != k_unknown_location && (locn >= 32 || !(msl_options.enable_frag_output_mask & (1u << locn))))
+ 			return "";
+ 		if (locn != k_unknown_location && has_member_decoration(type.self, index, DecorationIndex))
+ 			return join(" [[color(", locn, "), index(", get_member_decoration(type.self, index, DecorationIndex),

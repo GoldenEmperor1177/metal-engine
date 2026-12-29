@@ -1,0 +1,33 @@
+--- a/cfg_structurizer_operations.cpp
++++ b/cfg_structurizer_operations.cpp
+@@ -253,6 +253,12 @@
+ 	       type_op == spv::OpTypeAccelerationStructureKHR;
+ }
+ 
++// A damaged shader can give a value a type that is no id of the module. Such a value is not opaque.
++static bool type_is_opaque_or_missing(spv::Builder &builder, spv::Id type_id)
++{
++	return type_id != 0 && builder.getInstruction(type_id) != nullptr && type_class_is_opaque(builder.getTypeClass(type_id));
++}
++
+ void CFGStructurizer::fixup_broken_value_dominance()
+ {
+ 	struct Origin
+@@ -313,7 +319,7 @@
+ 				if (!op->argument_is_literal(i))
+ 					mark_node_value_access(node, op->argument(i));
+ 
+-			if (op->op == spv::OpLoad && type_class_is_opaque(module.get_builder().getTypeClass(op->type_id)))
++			if (op->op == spv::OpLoad && type_is_opaque_or_missing(module.get_builder(), op->type_id))
+ 				variable_pointer_like_operations[0].push_back(*op);
+ 			else if (op->op == spv::OpAccessChain)
+ 				variable_pointer_like_operations[1].push_back(*op);
+@@ -399,7 +405,7 @@
+ 		// We don't rely on VariablePointers, so if this comes up, we need to figure out something else.
+ 		// These kinds of ops are handled specially by re-creating them as needed.
+ 		bool rematerialized = module.get_builder().isPointerType(orig.type_id) ||
+-		                      type_class_is_opaque(module.get_builder().getTypeClass(orig.type_id));
++		                      type_is_opaque_or_missing(module.get_builder(), orig.type_id);
+ 
+ 		if (orig.rematerialize_op)
+ 		{

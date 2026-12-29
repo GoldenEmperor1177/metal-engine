@@ -1,0 +1,139 @@
+--- a/dxil_spirv_c.cpp
++++ b/dxil_spirv_c.cpp
+@@ -456,9 +456,12 @@
+ 	bool success;
+ 
+ 	if (parser.is_dxbc_binary())
+-		success = parsed->bc.parseDXBCBinary(data, size);
+-	else
+-		success = parsed->bc.parse(parsed->dxil_blob.data(), parsed->dxil_blob.size());
++	{
++		delete parsed;
++		return DXIL_SPV_ERROR_UNSUPPORTED_FEATURE;
++	}
++
++	success = parsed->bc.parse(parsed->dxil_blob.data(), parsed->dxil_blob.size());
+ 
+ 	if (!success)
+ 	{
+@@ -539,32 +542,15 @@
+ 
+ void dxil_spv_parsed_blob_dump_llvm_ir(dxil_spv_parsed_blob blob)
+ {
+-	auto &module = blob->bc.get_module();
+-#ifdef HAVE_LLVMBC
+-	String str;
+-	if (llvm::disassemble(module, str))
+-		fprintf(stderr, "%s\n", str.c_str());
+-	else
+-		fprintf(stderr, "Failed to disassemble LLVM IR!\n");
+-#else
+-	module.print(llvm::errs(), nullptr);
+-#endif
++	(void)blob;
++	fprintf(stderr, "LLVM IR disassembly is not available in this build.\n");
+ }
+ 
+ dxil_spv_result dxil_spv_parsed_blob_get_disassembled_ir(dxil_spv_parsed_blob blob, const char **str)
+ {
+-	blob->disasm.clear();
+-
+-	auto *module = &blob->bc.get_module();
+-#ifdef HAVE_LLVMBC
+-	if (!llvm::disassemble(*module, blob->disasm))
+-		return DXIL_SPV_ERROR_GENERIC;
+-#else
+-	llvm::raw_string_ostream ostr(blob->disasm);
+-	module->print(ostr, nullptr);
+-#endif
+-	*str = blob->disasm.c_str();
+-	return DXIL_SPV_SUCCESS;
++	(void)blob;
++	(void)str;
++	return DXIL_SPV_ERROR_UNSUPPORTED_FEATURE;
+ }
+ 
+ dxil_spv_result dxil_spv_parsed_blob_get_raw_ir(dxil_spv_parsed_blob blob, const void **data, size_t *size)
+--- a/llvm_bitcode_parser.cpp
++++ b/llvm_bitcode_parser.cpp
+@@ -75,29 +75,6 @@
+ 	return true;
+ }
+ 
+-bool LLVMBCParser::parseDXBCBinary(const void *data, size_t size)
+-{
+-#ifdef HAVE_LLVMBC
+-	impl->module = llvm::parseDXBCBinary(impl->context, data, size);
+-	return impl->module != nullptr;
+-#else
+-	(void)data;
+-	(void)size;
+-	return false;
+-#endif
+-}
+-
+-bool LLVMBCParser::parseDXBC(dxbc_spv::ir::Builder &builder)
+-{
+-#ifdef HAVE_LLVMBC
+-	impl->module = llvm::parseDXBCIR(impl->context, builder);
+-	return impl->module != nullptr;
+-#else
+-	(void)builder;
+-	return false;
+-#endif
+-}
+-
+ llvm::Module &LLVMBCParser::get_module()
+ {
+ 	return *impl->module;
+--- a/llvm_bitcode_parser.hpp
++++ b/llvm_bitcode_parser.hpp
+@@ -34,14 +34,6 @@
+ #include <memory>
+ #include <stddef.h>
+ 
+-namespace dxbc_spv
+-{
+-namespace ir
+-{
+-class Builder;
+-}
+-}
+-
+ namespace dxil_spv
+ {
+ class LLVMBCParser
+@@ -50,8 +42,6 @@
+ 	LLVMBCParser();
+ 	~LLVMBCParser();
+ 	bool parse(const void *data, size_t size);
+-	bool parseDXBCBinary(const void *data, size_t size);
+-	bool parseDXBC(dxbc_spv::ir::Builder &builder);
+ 	llvm::Module &get_module();
+ 	const llvm::Module &get_module() const;
+ 
+--- a/bc/module.hpp
++++ b/bc/module.hpp
+@@ -23,14 +23,6 @@
+  */
+ 
+ #pragma once
+-
+-namespace dxbc_spv
+-{
+-namespace ir
+-{
+-class Builder;
+-}
+-}
+ 
+ #include "data_structures.hpp"
+ #include "iterator.hpp"
+@@ -94,7 +86,4 @@
+ };
+ 
+ Module *parseIR(LLVMContext &context, const void *data, size_t size);
+-Module *parseDXBCIR(LLVMContext &context, dxbc_spv::ir::Builder &builder);
+-Module *parseDXBCBinary(LLVMContext &context, const void *data, size_t size);
+-bool disassemble(Module &module, String &str);
+ } // namespace LLVMBC

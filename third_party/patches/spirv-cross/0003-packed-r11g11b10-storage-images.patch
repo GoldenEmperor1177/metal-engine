@@ -1,0 +1,130 @@
+--- a/spirv_cross_c.cpp
++++ b/spirv_cross_c.cpp
+@@ -1449,6 +1449,26 @@ spvc_result spvc_compiler_msl_add_inline_uniform_block(spvc_compiler compiler, u
+ #endif
+ }
+ 
++spvc_result spvc_compiler_msl_add_packed_r11g11b10_image(spvc_compiler compiler, unsigned desc_set, unsigned binding)
++{
++#if SPIRV_CROSS_C_API_MSL
++	if (compiler->backend != SPVC_BACKEND_MSL)
++	{
++		compiler->context->report_error("MSL function used on a non-MSL backend.");
++		return SPVC_ERROR_INVALID_ARGUMENT;
++	}
++
++	auto &msl = *static_cast<CompilerMSL *>(compiler->compiler.get());
++	msl.add_packed_r11g11b10_image(desc_set, binding);
++	return SPVC_SUCCESS;
++#else
++	(void)binding;
++	(void)desc_set;
++	compiler->context->report_error("MSL function used on a non-MSL backend.");
++	return SPVC_ERROR_INVALID_ARGUMENT;
++#endif
++}
++
+ spvc_result spvc_compiler_msl_add_discrete_descriptor_set(spvc_compiler compiler, unsigned desc_set)
+ {
+ #if SPIRV_CROSS_C_API_MSL
+--- a/spirv_cross_c.h
++++ b/spirv_cross_c.h
+@@ -900,6 +900,7 @@ SPVC_PUBLIC_API unsigned spvc_compiler_msl_get_automatic_resource_binding_second
+ SPVC_PUBLIC_API spvc_result spvc_compiler_msl_add_dynamic_buffer(spvc_compiler compiler, unsigned desc_set, unsigned binding, unsigned index);
+ 
+ SPVC_PUBLIC_API spvc_result spvc_compiler_msl_add_inline_uniform_block(spvc_compiler compiler, unsigned desc_set, unsigned binding);
++SPVC_PUBLIC_API spvc_result spvc_compiler_msl_add_packed_r11g11b10_image(spvc_compiler compiler, unsigned desc_set, unsigned binding);
+ 
+ SPVC_PUBLIC_API spvc_result spvc_compiler_msl_set_combined_sampler_suffix(spvc_compiler compiler, const char *suffix);
+ SPVC_PUBLIC_API const char *spvc_compiler_msl_get_combined_sampler_suffix(spvc_compiler compiler);
+--- a/spirv_msl.cpp
++++ b/spirv_msl.cpp
+@@ -9986,8 +9986,10 @@ void CompilerMSL::emit_instruction(const Instruction &instruction)
+ 		string expr;
+ 		if (needs_frag_discard_checks())
+ 			expr = join("(", builtin_to_glsl(BuiltInHelperInvocation, StorageClassInput), " ? ((void)0) : ");
+-		expr += join(to_expression(img_id), ".write(",
+-		             remap_swizzle(store_type, texel_type.vecsize, to_expression(texel_id)), ", ",
++		string texel = remap_swizzle(store_type, texel_type.vecsize, to_expression(texel_id));
++		if (is_packed_r11g11b10_image(img_id))
++			texel = join("spvPackR11G11B10(float4(", texel, "))");
++		expr += join(to_expression(img_id), ".write(", texel, ", ",
+ 		             CompilerMSL::to_function_args(args, &forward), ")");
+ 		if (needs_frag_discard_checks())
+ 			expr += ")";
+@@ -13095,6 +13097,25 @@ void CompilerMSL::emit_sampled_image_op(uint32_t result_type, uint32_t result_id
+ 	set<SPIRCombinedImageSampler>(result_id, result_type, image_id, samp_id);
+ }
+ 
++void CompilerMSL::add_packed_r11g11b10_image(uint32_t desc_set, uint32_t binding)
++{
++	packed_r11g11b10_images.push_back({ desc_set, binding });
++}
++
++bool CompilerMSL::is_packed_r11g11b10_image(uint32_t id)
++{
++	auto *var = maybe_get_backing_variable(id);
++	if (var && var->basevariable)
++		var = maybe_get<SPIRVariable>(var->basevariable);
++	if (!var)
++		return false;
++	for (auto &image : packed_r11g11b10_images)
++		if (get_decoration(var->self, DecorationDescriptorSet) == image.first &&
++		    get_decoration(var->self, DecorationBinding) == image.second)
++			return true;
++	return false;
++}
++
+ string CompilerMSL::to_texture_op(const Instruction &i, bool sparse, bool *forward,
+                                   SmallVector<uint32_t> &inherited_expressions)
+ {
+@@ -13170,6 +13191,17 @@ string CompilerMSL::to_texture_op(const Instruction &i, bool sparse, bool *forwa
+ 
+ 	string inner_expr = CompilerGLSL::to_texture_op(i, sparse, forward, inherited_expressions);
+ 
++	if (op == OpImageRead && is_packed_r11g11b10_image(img))
++	{
++		// "image.read(args)" becomes "spvLoadR11G11B10(image, args)"; any swizzle stays after it.
++		string image = to_expression(img);
++		string call = image + ".read(";
++		auto at = inner_expr.find(call);
++		if (at == string::npos)
++			SPIRV_CROSS_THROW("Unexpected form of a read from a packed image.");
++		inner_expr.replace(at, call.size(), join("spvLoadR11G11B10(", image, ", "));
++	}
++
+ 	if (constexpr_sampler && constexpr_sampler->ycbcr_conversion_enable && !is_dynamic_img_sampler)
+ 	{
+ 		if (!constexpr_sampler->swizzle_is_identity())
+@@ -17571,7 +17603,7 @@ string CompilerMSL::image_type_glsl(const SPIRType &type, uint32_t id, bool memb
+ 
+ 	// Append the pixel type
+ 	img_type_name += "<";
+-	img_type_name += type_to_glsl(get<SPIRType>(img_type.type));
++	img_type_name += is_packed_r11g11b10_image(id) ? "uint" : type_to_glsl(get<SPIRType>(img_type.type));
+ 
+ 	// For unsampled images, append the sample/read/write access qualifier.
+ 	// For kernel images, the access qualifier my be supplied directly by SPIR-V.
+--- a/spirv_msl.hpp
++++ b/spirv_msl.hpp
+@@ -700,6 +700,11 @@ public:
+ 	// buffer, instead of being referenced indirectly via pointer.
+ 	void add_inline_uniform_block(uint32_t desc_set, uint32_t binding);
+ 
++	// The storage image at this binding holds R11G11B10 floats in an R32Uint view. It is declared
++	// as uint, loads call spvLoadR11G11B10() and stores spvPackR11G11B10(); the caller supplies
++	// both functions.
++	void add_packed_r11g11b10_image(uint32_t desc_set, uint32_t binding);
++
+ 	// When using MSL argument buffers, we can force "classic" MSL 1.0 binding schemes for certain descriptor sets.
+ 	// This corresponds to VK_KHR_push_descriptor in Vulkan.
+ 	void add_discrete_descriptor_set(uint32_t desc_set);
+@@ -928,6 +933,8 @@ protected:
+ 	void emit_subgroup_cluster_op_cast(uint32_t result_type, uint32_t result_id, uint32_t cluster_size, uint32_t op0,
+ 	                                   const char *op, SPIRType::BaseType input_type,
+ 	                                   SPIRType::BaseType expected_result_type);
++	bool is_packed_r11g11b10_image(uint32_t id);
++	SmallVector<std::pair<uint32_t, uint32_t>> packed_r11g11b10_images;
+ 	std::string to_texture_op(const Instruction &i, bool sparse, bool *forward,
+ 	                          SmallVector<uint32_t> &inherited_expressions) override;
+ 	void emit_fixup() override;
