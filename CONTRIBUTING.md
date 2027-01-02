@@ -81,4 +81,4 @@ Running with `MTL_DEBUG_LAYER=1` often names the cause. A crash in a program tha
 
 ## Behaviour
 
-Everyone taking part follows the code of conduct.
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
