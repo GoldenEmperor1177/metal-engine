@@ -30,7 +30,7 @@ Thank you for helping. This page explains what to check before you start, how to
 AI tools (such as Claude, ChatGPT, or Copilot) are welcome as helpers, provided you follow these rules:
 
 - **You are responsible for every line you submit.** Do not paste code or documentation you have not read, understood, and tested yourself.
-- **Disclose AI use in the pull request.** Briefly note in your PR description which tool you used and what it helped with (for example, drafting prose or suggesting a test).
+- **Describe verification in the pull request.** Briefly explain how you checked AI-assisted changes against the repository and public documentation.
 - **No unverified "AI slop."** Do not submit walls of generic, bloated, or hallucinated documentation and code. Keep changes concise, accurate, and grounded in the actual codebase.
 - **Verify against the repo and public docs.** AI models frequently invent Direct3D 12 or Metal details—always check generated code or docs against the repository files and official public documentation.
 - **No attribution trailers in commits.** As noted below, do not add AI co-author trailers or tool credits to your commit messages; the repository check fails on them.
